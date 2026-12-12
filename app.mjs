@@ -2,7 +2,7 @@ import { camera, contains, image, middle, pan, project, unproject, zoomAt } from
 import { makeMap } from './island.mjs'
 
 const $ = selector => document.querySelector(selector)
-const map = makeMap()
+const drawMap = makeMap()
 const pad = id => String(id).padStart(2, '0')
 const coords = p => 'X ' + p.x.toFixed(1) + ' · Y ' + p.y.toFixed(1)
 const panels = []
@@ -81,8 +81,8 @@ function createPanel(label, title) {
   const root = $('#panel').content.firstElementChild.cloneNode(true)
   $('#panels').append(root)
   const find = selector => root.querySelector(selector)
-  find('h2 b').textContent = label
-  find('h2 span').textContent = title
+  find('h2').textContent = title + ' (' + label + ')'
+
   root.setAttribute('aria-label', '화면 ' + label)
   const stage = find('.stage')
   const ctx = find('canvas').getContext('2d')
@@ -136,16 +136,20 @@ function createPanel(label, title) {
     }
   }
 
-  function render() {
+  function render(forceMap = false) {
     // The canvas backing store is in device pixels. Marker buttons, pointer
     // events and camera calculations always use CSS pixels.
     const { width, height, scale, zoom } = view
     const sx = ctx.canvas.width / width, sy = ctx.canvas.height / height
     const origin = project(view, { x: 0, y: 0 })
-    if (view !== lastView) {
+    if (view !== lastView || forceMap) {
       ctx.setTransform(sx, 0, 0, sy, 0, 0)
       ctx.clearRect(0, 0, width, height)
-      ctx.drawImage(map, origin.x, origin.y, image.width * scale, image.height * scale)
+      drawMap(ctx, origin, view)
+      // In this example only, one source pixel represents one metre.
+      const meters = [500, 200, 100, 50, 20, 10].find(length => length * scale <= 96) ?? 1
+      find('.scale').style.width = meters * scale + 'px'
+      find('.scale').textContent = meters + ' m'
       lastView = view
     }
     const output = find('.readout output')
@@ -246,7 +250,7 @@ function createPanel(label, title) {
   }
 }
 
-panels.push(createPanel('A', '기준 화면'), createPanel('B', '비교 화면'))
+panels.push(createPanel('A', '기준 지도'), createPanel('B', '비교 지도'))
 $('#delete').onclick = () => {
   points.delete(selected)
   updateList([...points.keys()].at(-1))
@@ -255,3 +259,9 @@ $('#reset').onclick = reset
 $('#add').onclick = () => setMode(true)
 $('#move').onclick = () => setMode(false)
 reset()
+
+// The first paint may use the system font. Refresh labels once web fonts
+// finish loading, leaving any existing marker selection and camera intact.
+document.fonts.ready.then(() => {
+  for (const panel of panels) panel.render(true)
+})
